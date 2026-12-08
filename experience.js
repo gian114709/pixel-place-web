@@ -1,0 +1,57 @@
+(()=>{'use strict';
+const canvas=document.getElementById('world'),ctx=canvas.getContext('2d'),journey=document.getElementById('proceso'),chapters=[...document.querySelectorAll('.chapter')],nav=[...document.querySelectorAll('[data-step]')],motion=document.getElementById('motion');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)'),mobile=matchMedia('(max-width:700px)');
+let paused=reduced.matches,progress=0,active=0,w=0,h=0,dpr=1,t=0,last=0,raf=0,visible=true,lastPaint=0,scrollFrame=0,stepMobile=null,cameraProgress=0;
+const captions=['Entender las piezas antes de conectarlas.','Una fuente de inventario. Canales conectados.','Cada producto, una ficha clara.','Visibilidad que se trabaja desde la operación.','La publicidad conecta audiencias con productos.','Cada pedido pone a prueba el sistema.','Los resultados alimentan la próxima decisión.'];
+function setStep(i){i=Math.max(0,Math.min(6,i));if(i===active&&stepMobile===mobile.matches)return;stepMobile=mobile.matches;if(active!==i){active=i;document.getElementById('scene-caption').textContent=captions[i]}chapters.forEach((c,j)=>{c.classList.toggle('active',i===j);c.setAttribute('aria-hidden',mobile.matches?'false':String(i!==j))});nav.forEach((b,j)=>{b.classList.toggle('active',j===i);b.setAttribute('aria-current',i===j?'step':'false')})}
+function queueScroll(){if(!scrollFrame)scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;scroll()})}
+function scroll(){if(mobile.matches){let near=0,dist=Infinity;chapters.forEach((c,i)=>{const d=Math.abs(c.getBoundingClientRect().top-180);if(d<dist){dist=d;near=i}});progress=near/6;setStep(near)}else{const r=journey.getBoundingClientRect(),range=journey.offsetHeight-(innerHeight-83);progress=Math.max(0,Math.min(1,(83-r.top)/range));setStep(Math.min(6,Math.floor(progress*7)))}document.getElementById('journey-progress').style.width=progress*100+'%';requestDraw()}
+nav.forEach(b=>b.addEventListener('click',()=>{const i=Number(b.dataset.step);if(mobile.matches){chapters[i].scrollIntoView({behavior:paused?'instant':'smooth',block:'start'})}else{const range=journey.offsetHeight-(innerHeight-83);window.scrollTo({top:scrollY+journey.getBoundingClientRect().top-83+range*((i+.15)/7),behavior:paused?'instant':'smooth'})}}));
+function resize(){const r=canvas.getBoundingClientRect();w=r.width;h=r.height;dpr=Math.min(devicePixelRatio||1,mobile.matches?1.5:2);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);scroll()}
+const observer=new IntersectionObserver(e=>{visible=e[0].isIntersecting;if(visible)requestDraw();else if(raf){cancelAnimationFrame(raf);raf=0;last=0}},{threshold:0});observer.observe(canvas);
+function requestDraw(){if(!visible||document.hidden)return;if(!raf)raf=requestAnimationFrame(draw)}
+function updateMotion(){document.body.classList.toggle('motion-paused',paused);motion.textContent=paused?'Activar animación':'Pausar animación';motion.setAttribute('aria-pressed',String(paused));requestDraw()}
+motion.addEventListener('click',()=>{paused=!paused;last=0;updateMotion()});reduced.addEventListener('change',()=>{paused=reduced.matches;updateMotion()});
+function draw(now){raf=0;if(!w||!h||!visible||document.hidden)return;if(!paused&&mobile.matches&&now-lastPaint<32){requestDraw();return}lastPaint=now;if(!paused&&visible){if(last)t+=Math.min((now-last)/1000,.05);last=now}else last=0;
+ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+cameraProgress=paused?progress:cameraProgress+(progress-cameraProgress)*.07;
+const angle=-.63+cameraProgress*.5+(paused?0:Math.sin(t*.18)*.055),scale=Math.min(w/700,h/650)*(mobile.matches?.94:1.08);
+function project(x,y,z=0){let xx=x*Math.cos(angle)-y*Math.sin(angle),yy=x*Math.sin(angle)+y*Math.cos(angle);return[w/2+xx*scale,h*.54+yy*.48*scale-z*scale+(paused?0:Math.sin(t*.5)*4)]}
+function poly(points,fill,stroke){ctx.beginPath();points.forEach((p,i)=>{const q=project(...p);i?ctx.lineTo(...q):ctx.moveTo(...q)});ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke()}}
+function line(points,color,width=1,dashed=false){ctx.beginPath();points.forEach((p,i)=>{const q=project(...p);i?ctx.lineTo(...q):ctx.moveTo(...q)});ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dashed?[5,6]:[]);ctx.stroke();ctx.setLineDash([])}
+function box(x,y,z,ww,dd,hh,color){poly([[x,y,z],[x+ww,y,z],[x+ww,y+dd,z],[x,y+dd,z]],color[2]);poly([[x,y+dd,z],[x+ww,y+dd,z],[x+ww,y+dd,z+hh],[x,y+dd,z+hh]],color[1],'#ffffff12');poly([[x+ww,y,z],[x+ww,y+dd,z],[x+ww,y+dd,z+hh],[x+ww,y,z+hh]],color[2],'#ffffff12');poly([[x,y,z+hh],[x+ww,y,z+hh],[x+ww,y+dd,z+hh],[x,y+dd,z+hh]],color[0],'#ffffff1a')}
+function label(text,x,y,z,size=14,color='#e7eedf'){if(mobile.matches&&size<14)return;const p=project(x,y,z);ctx.font=`500 ${Math.max(11,size*scale)}px 'DM Sans',sans-serif`;ctx.textAlign='center';ctx.fillStyle=color;ctx.fillText(text,p[0],p[1])}
+const orange=['#ff8b5e','#d85630','#983c24'],sage=['#c6dca4','#82956b','#526243'],dark=['#454d3b','#2a3225','#1c2319'],cream=['#f0edda','#b5b5a1','#838977'];
+// Ground grid and paths use the same world projection as the structures.
+for(let i=-340;i<=340;i+=mobile.matches?80:40){line([[i,-300,0],[i,300,0]],'#71815c18');line([[-340,i,0],[340,i,0]],'#71815c18')}
+const connected=active>=1,origin=[-25,5,0],nodes=[[-195,-115,0],[160,-125,0],[175,130,0],[-190,150,0]];
+nodes.forEach((n,i)=>{const bend=[n[0],origin[1],0];line([origin,bend,n],connected?(i===2&&active<4?'#5e684b66':'#ff845ac0'):'#5a644750',connected?2:1,!connected);if(connected){for(let j=0;j<(mobile.matches?2:3);j++){let p=((t*.17+j/(mobile.matches?2:3)+i*.12)%1),a=p<.5?origin:bend,b=p<.5?bend:n,f=p<.5?p*2:(p-.5)*2;box(a[0]+(b[0]-a[0])*f-5,a[1]+(b[1]-a[1])*f-5,4,10,10,9,i===2?sage:orange)}}});
+// Orbiting inventory cubes and rising discovery signals.
+if(active>=1){for(let k=0;k<4;k++){const a=t*.3+k*Math.PI/2;box(-25+Math.cos(a)*115,15+Math.sin(a)*90,105+Math.sin(t+k)*9,13,13,13,k%2?orange:sage)}}
+if(active===3||active===4){for(let k=0;k<3;k++){const phase=(t*.25+k/3)%1;const pp=project(167,-125,100+phase*80);ctx.beginPath();ctx.ellipse(pp[0],pp[1],(15+phase*45)*scale,(8+phase*15)*scale,0,0,Math.PI*2);ctx.strokeStyle=`rgba(198,220,164,${(1-phase)*.5})`;ctx.stroke()}}
+// Back-left: a storefront and its web browser silhouette.
+box(-255,-165,0,135,85,11,dark);box(-237,-155,12,105,65,70,cream);for(let i=0;i<7;i++)box(-241+i*16,-162,83,16,25,11,i%2?cream:orange);box(-226,-90,12,30,2,45,dark);box(-184,-90,30,38,2,25,dark);label('TU TIENDA',-185,-174,119,15);label('web + local',-185,-172,100,12,'#a7b29a');
+// Back-right: Mercado Libre catalogue, product tiles appear as it is optimized.
+box(104,-180,0,130,95,11,dark);box(115,-168,12,106,66,82,orange);box(125,-100,25,85,2,48,dark);for(let i=0;i<3;i++){box(131+i*25,-104,32,18,4,28,active>=2?cream:dark);if(active>=3)line([[132+i*25,-106,70],[146+i*25,-106,70]],'#c6dca4',2)}label('MERCADO LIBRE',167,-181,127,14);label(active>=3?'relevancia + conversión':'catálogo + publicaciones',167,-180,108,12,'#a7b29a');
+// Central warehouse: stock is the shared hub of the illustration.
+box(-85,-35,0,120,105,10,dark);box(-75,-25,11,100,80,92,connected?sage:dark);box(-62,57,13,72,2,60,dark);poly([[-88,-32,103],[38,-32,103],[38,63,103],[-88,63,103]],connected?'#dce8c6':'#555f46','#ffffff33');line([[-25,-32,104],[-25,63,104]],'#7d9065',2);
+for(let i=0;i<3;i++)for(let j=0;j<2;j++)box(-57+i*22,58,15+j*23,18,16,19,orange);label(connected?'STOCK UNIFICADO':'TU INVENTARIO',-25,0,137,16,connected?'#d8ebba':'#c2cab7');label(connected?'SKU · variantes · reposición':'canales por ordenar',-25,0,118,11,'#98a58b');
+// Front-left: reporting terminal. Bars grow with the final measurement chapter.
+box(-255,108,0,130,100,10,dark);const bars=active===6?[55,80,105]:[25,40,33];for(let i=0;i<3;i++)box(-235+i*30,130,10,21,38,bars[i]+(active===6&&!paused?Math.sin(t+i)*3:0),i===2?orange:sage);label('DATOS',-190,218,18,14);label('medir para decidir',-190,237,12,11,'#a7b29a');
+// Front-right: Meta audiences and the order dispatch dock.
+box(116,90,0,135,110,10,dark);box(135,104,11,97,60,62,active>=4?orange:dark);label('META ADS',182,120,90,15,active>=4?'#fff3e7':'#87917b');label('audiencias + campañas',183,215,15,11,'#a7b29a');
+if(active>=4){for(let i=0;i<3;i++){let z=80+i*27;const p=project(215+i*12,110,z);ctx.beginPath();ctx.arc(p[0],p[1],5*scale,0,Math.PI*2);ctx.fillStyle='#c6dca4';ctx.fill();line([[213,120,73],[215+i*12,110,z]],'#c6dca477')}}
+// Dispatch truck moves along the foreground road, with wheels tied to distance.
+line([[-300,262,0],[290,262,0]],'#49563b',24);line([[-300,262,1],[290,262,1]],'#a7b58c55',1,true);
+let truckX=active>=5?-280+((t*.055)%1)*510:-95;box(truckX,246,9,69,31,36,cream);box(truckX+69,246,9,27,31,27,orange);box(truckX+73,247,25,16,2,14,dark);[truckX+14,truckX+75].forEach(x=>{const p=project(x,279,9);ctx.beginPath();ctx.ellipse(p[0],p[1],8*scale,10*scale,0,0,Math.PI*2);ctx.fillStyle='#111610';ctx.fill();ctx.strokeStyle='#96a287';ctx.lineWidth=2;ctx.stroke();const rot=truckX/8;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(p[0]+Math.cos(rot)*6*scale,p[1]+Math.sin(rot)*8*scale);ctx.stroke()});
+if(active===0){ctx.save();const p=project(-20,-100,70);ctx.strokeStyle='#ff885e77';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(p[0],p[1],120*scale,65*scale,-.3,0,Math.PI*2);ctx.stroke();ctx.restore()}
+if(active===6){const p=project(-25,0,188);ctx.font=`500 ${Math.max(13,16*scale)}px 'Space Grotesk',sans-serif`;ctx.textAlign='center';ctx.fillStyle='#d6e7bb';ctx.fillText('ESTRATEGIA + OPERACIÓN + DATOS',p[0],p[1])}
+if(!paused&&visible)requestDraw();}
+const motionGroups=[...document.querySelectorAll('.hero-sculpture,.hub-wrap,.project-art')];
+const decorationObserver=new IntersectionObserver(entries=>{entries.forEach(e=>e.target.classList.toggle('offscreen-motion',!e.isIntersecting))},{threshold:0});motionGroups.forEach(el=>{el.classList.add('offscreen-motion');decorationObserver.observe(el)});
+document.addEventListener('visibilitychange',()=>{document.body.classList.toggle('page-hidden',document.hidden);last=0;if(document.hidden&&raf){cancelAnimationFrame(raf);raf=0}else requestDraw()});
+document.querySelectorAll('.portfolio-card').forEach(card=>{card.addEventListener('pointermove',e=>{if(paused||mobile.matches||e.pointerType==='touch')return;const r=card.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;card.style.transform=`perspective(1000px) rotateX(${-y*7}deg) rotateY(${x*9}deg) translateY(-4px)`});card.addEventListener('pointerleave',()=>card.style.transform='')});
+addEventListener('scroll',queueScroll,{passive:true});addEventListener('resize',resize);new ResizeObserver(resize).observe(canvas);updateMotion();resize();
+document.querySelectorAll('[data-interest]').forEach(a=>a.addEventListener('click',()=>{document.getElementById('necesidad').value=a.dataset.interest}));
+document.getElementById('contact-form').addEventListener('submit',e=>{e.preventDefault();const f=new FormData(e.target),text=`¡Hola Pixel Place Web! Soy ${f.get('nombre').trim()}.\nMi negocio: ${f.get('negocio').trim()}.\n${f.get('necesidad')}.\n\n${f.get('mensaje').trim()}`;window.open('https://wa.me/0000000000000?text='+encodeURIComponent(text),'_blank','noopener');document.getElementById('form-status').textContent='Consulta preparada. Si WhatsApp no se abrió, usá el enlace de contacto directo.'});
+})();
